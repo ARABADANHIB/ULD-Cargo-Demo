@@ -1,0 +1,1718 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AeroLidar Optimise - Simulador LiDAR & Optimizador de ULDs</title>
+    <!-- Tailwind CSS para diseño moderno -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons para iconografía elegante -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0f7ff',
+                            100: '#e0effe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            900: '#0c4a6e',
+                        },
+                        darkbg: '#0b0f19',
+                        darkpanel: '#151c2c',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #0b0f19;
+        }
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Estilos para barras de desplazamiento */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #151c2c;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #3b82f6;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col overflow-x-hidden">
+
+    <!-- Header / Barra de Navegación -->
+    <header class="bg-darkpanel border-b border-slate-800 px-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-50">
+        <div class="flex items-center space-x-3">
+            <div class="bg-brand-600 p-2.5 rounded-xl text-white shadow-lg shadow-brand-500/20 flex items-center justify-center">
+                <i data-lucide="aperture" class="w-6 h-6"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                    AeroLidar <span class="text-brand-500 text-xs px-2 py-0.5 rounded bg-brand-500/10 border border-brand-500/20">PRO v3.5</span>
+                </h1>
+                <p class="text-xs text-slate-400">Escáner LiDAR de Almacén y Cubicación Combinatoria en ULDs Trapezoidales</p>
+            </div>
+        </div>
+        
+        <!-- Indicadores de Estado Global -->
+        <div class="flex items-center gap-4 text-xs">
+            <div class="bg-slate-800/80 px-3 py-1.5 rounded-lg flex items-center gap-2 border border-slate-700">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                <span>Fuselaje: <strong class="text-emerald-400 font-mono" id="hull-type-badge">CONTOUR (AKE)</strong></span>
+            </div>
+            <div class="bg-slate-800/80 px-3 py-1.5 rounded-lg flex items-center gap-2 border border-slate-700">
+                <i data-lucide="database" class="w-4 h-4 text-brand-400"></i>
+                <span>Playa de Almacén: <strong id="playa-count-badge" class="text-brand-400">0 bultos</strong></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="flex-1 grid grid-cols-1 xl:grid-cols-12 gap-6 p-6 max-w-[1800px] w-full mx-auto">
+        
+        <!-- COLUMNA IZQUIERDA: Simulación LiDAR y Playa de Almacén (5 Columnas) -->
+        <section class="xl:col-span-5 flex flex-col gap-6">
+            
+            <!-- PANEL 1: Simulador LiDAR Interactivo -->
+            <div class="bg-darkpanel rounded-2xl border border-slate-800 p-5 shadow-xl flex flex-col h-[520px]">
+                <div class="flex justify-between items-center mb-3">
+                    <div class="flex items-center gap-2">
+                        <div class="bg-red-500/15 p-1.5 rounded-lg text-red-400">
+                            <i data-lucide="scan" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-bold text-base text-white">Lidar Handheld Simulator (Playa)</h2>
+                            <p class="text-xs text-slate-400">Escanea formas cilíndricas, cuñas e irregulares con el puntero</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <button id="btn-clear-beach" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 py-1.5 px-3 rounded-lg flex items-center gap-1.5 transition-colors border border-slate-700">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Vaciar
+                        </button>
+                        <button id="btn-quick-fill" class="text-xs bg-brand-600 hover:bg-brand-700 text-white py-1.5 px-3 rounded-lg flex items-center gap-1.5 transition-colors font-semibold">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Escanear Todo
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Canvas del LiDAR interactivo -->
+                <div class="relative flex-1 bg-black rounded-xl border border-slate-800 overflow-hidden cursor-crosshair group flex flex-col justify-between">
+                    <canvas id="lidar-canvas" class="absolute inset-0 w-full h-full z-10"></canvas>
+                    
+                    <!-- HUD del LiDAR overlay -->
+                    <div class="absolute top-3 left-3 z-20 pointer-events-none bg-black/70 backdrop-blur-md px-2.5 py-1.5 rounded text-[10px] font-mono border border-emerald-500/30 text-emerald-400">
+                        <div>GPS: BEACH ZONE B3</div>
+                        <div>DISTANCIA DE SCAN: <span id="hud-laser-dist">-- m</span></div>
+                        <div>BULTOS DETECTADOS: <span id="hud-detected">0</span></div>
+                    </div>
+
+                    <div class="absolute top-3 right-3 z-20 pointer-events-none bg-black/70 backdrop-blur-md px-2.5 py-1.5 rounded text-[10px] font-mono border border-red-500/30 text-red-400 flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping"></span>
+                        <span>EMISOR LÁSER ACTIVO (905nm)</span>
+                    </div>
+
+                    <!-- Instrucciones en pantalla del Canvas si está vacío -->
+                    <div class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center pointer-events-none z-0 text-slate-500">
+                        <i data-lucide="radar" class="w-12 h-12 mb-2 text-slate-600 animate-pulse"></i>
+                        <p class="text-sm font-semibold text-slate-400">Pasa el ratón sobre los objetos para escanearlos</p>
+                    </div>
+                    
+                    <!-- Pie del simulador con estado instantáneo del escaneo -->
+                    <div class="mt-auto p-3 bg-slate-900/90 border-t border-slate-800 z-20 flex justify-between items-center text-[11px] text-slate-400 font-mono">
+                        <span id="scan-status-text">Listo para escanear...</span>
+                        <span class="text-brand-400 font-bold" id="lidar-progress">Firma LiDAR Activa</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL 2: Playa de Almacén (Inventario detectado por Lidar) -->
+            <div class="bg-darkpanel rounded-2xl border border-slate-800 p-5 shadow-xl flex flex-col flex-1 min-h-[300px]">
+                <div class="flex justify-between items-center mb-4">
+                    <div class="flex items-center gap-2">
+                        <div class="bg-brand-500/15 p-1.5 rounded-lg text-brand-400">
+                            <i data-lucide="boxes" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-bold text-base text-white">Inventario Escaneado</h2>
+                            <p class="text-xs text-slate-400">Bultos listos en la playa con formas e identificador físico</p>
+                        </div>
+                    </div>
+                    <span id="inventory-total-weight" class="text-xs font-mono bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300">
+                        Peso Total: 0 kg
+                    </span>
+                </div>
+
+                <!-- Tabla de Cajas Escaneadas -->
+                <div class="flex-1 overflow-y-auto max-h-[350px] pr-1">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-[11px] text-slate-400 uppercase tracking-wider">
+                                <th class="pb-2 font-semibold">ID / Tipo</th>
+                                <th class="pb-2 font-semibold text-center">Dimensiones (cm)</th>
+                                <th class="pb-2 font-semibold text-center">Forma Geométrica</th>
+                                <th class="pb-2 font-semibold text-right">Peso (kg)</th>
+                                <th class="pb-2 font-semibold text-center">Apilable</th>
+                                <th class="pb-2 font-semibold text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="beach-items-tbody" class="divide-y divide-slate-800 text-xs">
+                            <!-- Inyectado dinámicamente -->
+                        </tbody>
+                    </table>
+                    
+                    <!-- Estado vacío del inventario -->
+                    <div id="beach-empty-state" class="hidden py-12 text-center text-slate-500">
+                        <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 text-slate-600"></i>
+                        <p class="text-sm">No hay bultos registrados en la playa</p>
+                        <p class="text-xs text-slate-600 mt-1">Pasa el puntero por el simulador LiDAR o pulsa "Escanear Todo"</p>
+                    </div>
+                </div>
+
+                <!-- Añadir bulto manualmente -->
+                <div class="border-t border-slate-800 pt-4 mt-4">
+                    <h3 class="text-xs font-bold text-slate-300 mb-2">Inyectar Bulto Especial Manual</h3>
+                    <form id="add-cargo-form" class="grid grid-cols-2 sm:grid-cols-6 gap-2">
+                        <div class="sm:col-span-1">
+                            <label class="block text-[10px] text-slate-400 mb-1">Nombre</label>
+                            <input type="text" id="manual-name" value="REP-MOTOR" class="w-full bg-slate-900 border border-slate-700 rounded p-1 text-xs text-white focus:outline-none focus:border-brand-500" required>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-[10px] text-slate-400 mb-1">Dim (L x W x H) cm</label>
+                            <div class="grid grid-cols-3 gap-0.5">
+                                <input type="number" id="manual-l" value="70" min="10" max="300" class="w-full bg-slate-900 border border-slate-700 rounded p-1 text-xs text-white text-center focus:outline-none" title="Largo" required>
+                                <input type="number" id="manual-w" value="70" min="10" max="300" class="w-full bg-slate-900 border border-slate-700 rounded p-1 text-xs text-white text-center focus:outline-none" title="Ancho" required>
+                                <input type="number" id="manual-h" value="80" min="10" max="300" class="w-full bg-slate-900 border border-slate-700 rounded p-1 text-xs text-white text-center focus:outline-none" title="Alto" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-1">Forma</label>
+                            <select id="manual-shape" class="w-full bg-slate-900 border border-slate-700 rounded p-1 text-xs text-white focus:outline-none focus:border-brand-500">
+                                <option value="box">Caja Rectangular</option>
+                                <option value="cylinder">Cilindro (Tambor)</option>
+                                <option value="wedge">Cuña (Wedge)</option>
+                                <option value="lshape">Forma en L</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-1">Peso (kg)</label>
+                            <input type="number" id="manual-weight" value="280" min="1" max="5000" class="w-full bg-slate-900 border border-slate-700 rounded p-1 text-xs text-white focus:outline-none focus:border-brand-500" required>
+                        </div>
+                        <div class="flex items-end">
+                            <button type="submit" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-brand-400 hover:text-brand-300 rounded p-1 text-xs font-semibold flex items-center justify-center gap-1 transition-colors">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i> Añadir
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- COLUMNA DERECHA: Optimizador Combinatorio y visualizador ULD (7 Columnas) -->
+        <section class="xl:col-span-7 flex flex-col gap-6">
+            
+            <!-- PANEL 3: Configuración del Contenedor de Aviación (ULD) y Reglas -->
+            <div class="bg-darkpanel rounded-2xl border border-slate-800 p-5 shadow-xl">
+                <div class="flex items-center gap-2 mb-4">
+                    <div class="bg-emerald-500/15 p-1.5 rounded-lg text-emerald-400">
+                        <i data-lucide="plane" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-base text-white">Configuración del Contenedor ULD (Contorneado/Trapezoidal)</h2>
+                        <p class="text-xs text-slate-400">Contenedor con muesca aerodinámica para fuselaje inferior de cubierta del avión</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- Selector de ULD -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-2">Modelo de Contenedor ULD</label>
+                        <select id="uld-model-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs text-white focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                            <option value="AKE">AKE (LD3) - Trapezoidal de Cubierta Inferior (Contorneado)</option>
+                            <option value="ALF">ALF (LD6) - Contenedor Doble Ancho Trapezoidal</option>
+                            <option value="PAG">PAG (LD7) - Paleta Plana Rectangular de Red</option>
+                        </select>
+                        <p class="text-[10px] text-amber-400 mt-1.5 font-mono" id="uld-dimensions-hint">Estándar: Base 156x153 cm | Corte diagonal superior</p>
+                    </div>
+
+                    <!-- Especificaciones visuales -->
+                    <div class="grid grid-cols-3 gap-2 bg-slate-900/40 p-2.5 rounded-lg border border-slate-800">
+                        <div>
+                            <span class="block text-[10px] text-slate-400">Largo (cm)</span>
+                            <span id="label-uld-l" class="text-xs font-bold font-mono text-white">156</span>
+                        </div>
+                        <div>
+                            <span class="block text-[10px] text-slate-400">Ancho (cm)</span>
+                            <span id="label-uld-w" class="text-xs font-bold font-mono text-white">153</span>
+                        </div>
+                        <div>
+                            <span class="block text-[10px] text-slate-400">Alto (cm)</span>
+                            <span id="label-uld-h" class="text-xs font-bold font-mono text-white">160</span>
+                        </div>
+                    </div>
+
+                    <!-- Reglas de Carga Aérea -->
+                    <div class="bg-slate-900/60 p-3 rounded-lg border border-slate-800 flex flex-col justify-between">
+                        <span class="text-[11px] font-semibold text-slate-300 block mb-1.5">Algoritmo / Regulación Aérea</span>
+                        <div class="space-y-1.5 text-[10px] text-slate-400">
+                            <div class="flex items-center gap-1.5">
+                                <input type="checkbox" id="rule-cg" checked class="rounded bg-slate-800 border-slate-700 text-brand-500 focus:ring-0">
+                                <span>Estabilidad (Pesado en Base)</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <input type="checkbox" id="rule-stack" checked class="rounded bg-slate-800 border-slate-700 text-brand-500 focus:ring-0">
+                                <span>Respetar Apilamiento Frágil</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <input type="checkbox" id="rule-contour" checked class="rounded bg-slate-800 border-slate-700 text-brand-500 focus:ring-0">
+                                <span>Impedir colisión con Fuselaje</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botón de Ejecutar Optimización -->
+                <div class="mt-4 pt-3 border-t border-slate-800/60 flex justify-between items-center">
+                    <div class="text-xs text-slate-400 flex items-center gap-1">
+                        <i data-lucide="scale" class="w-4 h-4 text-amber-500"></i>
+                        Límite Peso Estructural: <span id="uld-max-weight" class="font-bold text-amber-500 font-mono">1,588 kg</span>
+                    </div>
+                    <button id="btn-run-optimization" class="bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-bold py-2 px-6 rounded-xl flex items-center gap-2 transition-all transform hover:scale-[1.02] shadow-lg shadow-emerald-900/20">
+                        <i data-lucide="cpu" class="w-4.5 h-4.5"></i> Resolver Bin-Packing Combinatorio
+                    </button>
+                </div>
+            </div>
+
+            <!-- PANEL 4: Visualizador de Carga ULD 3D Interactivo -->
+            <div class="bg-darkpanel rounded-2xl border border-slate-800 p-5 shadow-xl flex flex-col flex-1 relative min-h-[480px]">
+                
+                <!-- Encabezado del Visualizador -->
+                <div class="flex flex-wrap justify-between items-center mb-3 gap-2">
+                    <div class="flex items-center gap-2">
+                        <div class="bg-blue-500/15 p-1.5 rounded-lg text-blue-400">
+                            <i data-lucide="cuboid" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-bold text-base text-white">Visualizador de ULD y Fuselaje 3D</h2>
+                            <p class="text-xs text-slate-400">Arrastra para girar. El contorno diagonal simula la pared inclinada del avión</p>
+                        </div>
+                    </div>
+                    
+                    <!-- Capa reguladora -->
+                    <div class="flex items-center gap-3">
+                        <div class="flex items-center gap-1.5 text-xs">
+                            <span class="text-slate-400">Vista por Capas:</span>
+                            <input type="range" id="uld-height-cut" min="0" max="100" value="100" class="w-24 accent-brand-500 h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer">
+                            <span id="uld-height-cut-label" class="font-mono text-slate-300 w-8 text-right">100%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contenedor del Canvas de Visualización 3D -->
+                <div class="relative flex-1 bg-slate-950 rounded-xl border border-slate-800 overflow-hidden min-h-[300px]">
+                    <canvas id="uld-3d-canvas" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+                    
+                    <!-- Indicadores de Orientación en Pantalla -->
+                    <div class="absolute bottom-3 left-3 bg-black/60 backdrop-blur-md px-2.5 py-1.5 rounded text-[10px] font-mono border border-slate-800 text-slate-300 flex flex-col gap-1 pointer-events-none">
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-1.5 bg-red-500 inline-block rounded-sm"></span> Eje X (Largo: <span id="hint-x">156</span>cm)
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-1.5 bg-green-500 inline-block rounded-sm"></span> Eje Y (Alto: <span id="hint-y">160</span>cm)
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-1.5 bg-blue-500 inline-block rounded-sm"></span> Eje Z (Ancho: <span id="hint-z">153</span>cm)
+                        </div>
+                        <div class="border-t border-slate-800 mt-1 pt-1 flex items-center gap-2 text-amber-400">
+                            <span class="w-3 h-1.5 bg-yellow-500 inline-block rounded-sm"></span> ¡Contorno Diagonal LD3!
+                        </div>
+                    </div>
+
+                    <!-- Caja Flotante de Detalles de Caja Seleccionada -->
+                    <div id="hover-box-details" class="absolute top-3 right-3 bg-slate-900/90 backdrop-blur-md p-3 rounded-lg border border-slate-700 text-xs hidden max-w-xs pointer-events-none z-20">
+                        <h4 class="font-bold text-brand-400 mb-1" id="detail-box-name">CAJA-A01</h4>
+                        <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-slate-300 font-mono">
+                            <span>Forma:</span> <span id="detail-box-shape" class="text-right">Cilindro</span>
+                            <span>Dimensiones:</span> <span id="detail-box-dim" class="text-right">40x30x20 cm</span>
+                            <span>Peso:</span> <span id="detail-box-weight" class="text-right">45 kg</span>
+                            <span>Posición:</span> <span id="detail-box-pos" class="text-right">X:0, Y:0, Z:0</span>
+                            <span>Apilable:</span> <span id="detail-box-stack" class="text-right">Sí</span>
+                        </div>
+                    </div>
+
+                    <!-- Mensaje sobre la Carga Optimizada -->
+                    <div id="no-optimization-msg" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/90 p-6 text-center z-10 pointer-events-none">
+                        <i data-lucide="combine" class="w-12 h-12 mb-2 text-slate-600"></i>
+                        <p class="text-sm font-semibold text-slate-300">Esperando Carga y Optimización</p>
+                        <p class="text-xs text-slate-500 max-w-sm mt-1">Pulsa "Resolver Bin-Packing Combinatorio" para iniciar el cálculo combinatorio en el ULD trapezoidal.</p>
+                    </div>
+                </div>
+
+                <!-- Métricas de la Optimización -->
+                <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 text-center">
+                        <span class="text-[10px] text-slate-400 block">Volumen Útil Ocupado</span>
+                        <div class="flex items-center justify-center gap-1.5 mt-0.5">
+                            <span id="metric-vol-percent" class="text-base font-bold font-mono text-emerald-400">0%</span>
+                            <span id="metric-vol-ratio" class="text-[10px] text-slate-500">(0.0m³ / 3.4m³)</span>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 text-center">
+                        <span class="text-[10px] text-slate-400 block">Carga Útil Ocupada</span>
+                        <div class="flex items-center justify-center gap-1.5 mt-0.5">
+                            <span id="metric-weight-percent" class="text-base font-bold font-mono text-amber-400">0%</span>
+                            <span id="metric-weight-ratio" class="text-[10px] text-slate-500">(0 kg / 0 kg)</span>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 text-center">
+                        <span class="text-[10px] text-slate-400 block">Cajas Consolidadas</span>
+                        <div class="flex items-center justify-center gap-1.5 mt-0.5">
+                            <span id="metric-efficiency" class="text-base font-bold font-mono text-brand-400">0%</span>
+                            <span class="text-[10px] text-slate-500">(Bultos: <span id="metric-packed-count">0/0</span>)</span>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 text-center">
+                        <span class="text-[10px] text-slate-400 block">Centro de Gravedad (CG)</span>
+                        <div class="flex items-center justify-center gap-1 mt-0.5">
+                            <i data-lucide="crosshair" class="w-3.5 h-3.5 text-rose-400"></i>
+                            <span id="metric-cg-status" class="text-xs font-bold text-rose-400 font-mono">X:50% | Z:50%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL NUEVO: Secuencia del Plan de Carga & Carga Excluida -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Plan de Carga Paso a Paso -->
+                <div class="bg-darkpanel rounded-2xl border border-slate-800 p-5 shadow-xl flex flex-col h-[300px]">
+                    <div class="flex items-center gap-2 mb-3">
+                        <i data-lucide="list-ordered" class="w-5 h-5 text-brand-400"></i>
+                        <h3 class="font-bold text-sm text-white">Orden Secuencial de Carga (Plan)</h3>
+                    </div>
+                    <div class="flex-1 overflow-y-auto text-xs space-y-2 pr-1" id="packing-steps-container">
+                        <p class="text-slate-500 italic text-center mt-8">Ejecuta la optimización para ver la secuencia ordenada de estiba.</p>
+                    </div>
+                </div>
+
+                <!-- Cargas No Consolidadas (Excluidas) -->
+                <div class="bg-darkpanel rounded-2xl border border-slate-800 p-5 shadow-xl flex flex-col h-[300px]">
+                    <div class="flex items-center gap-2 mb-3">
+                        <i data-lucide="alert-triangle" class="text-amber-500 w-5 h-5"></i>
+                        <h3 class="font-bold text-sm text-white">Bultos No Consolidados (Playa)</h3>
+                    </div>
+                    <div class="flex-1 overflow-y-auto text-xs space-y-2 pr-1" id="unpacked-items-container">
+                        <p class="text-slate-500 italic text-center mt-8">Todos los bultos cupieron en el último cálculo.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-darkpanel border-t border-slate-800 py-4 px-6 text-center text-xs text-slate-500 mt-auto">
+        <p>© 2026 AeroLidar Optimise. Herramienta de cubicación 3D e ingeniería para logística aérea comercial.</p>
+    </footer>
+
+    <!-- Script de la Aplicación -->
+    <script>
+        // --- VARIABLES GLOBALES DE ESTADO ---
+        let beachItems = []; 
+        let optimizedLayout = []; 
+        let excludedLayout = []; 
+        
+        let uldWidth = 156; 
+        let uldHeight = 160; 
+        let uldDepth = 153; 
+        let maxAllowedWeight = 1588; 
+
+        const uldDefinitions = {
+            AKE: { name: "AKE (LD3) - Trapezoidal", l: 156, w: 153, h: 160, maxWeight: 1588, sloped: true, shoulderH: 100, topL: 100 },
+            ALF: { name: "ALF (LD6) - Doble Ancho", l: 317, w: 153, h: 162, maxWeight: 3175, sloped: true, shoulderH: 100, topL: 250 },
+            PAG: { name: "PAG (LD7) - Plano", l: 317, w: 223, h: 162, maxWeight: 4626, sloped: false, shoulderH: 162, topL: 317 }
+        };
+
+        // --- SISTEMA INTERACTIVO DE SIMULADOR LIDAR ---
+        const lidarCanvas = document.getElementById('lidar-canvas');
+        const ctxLidar = lidarCanvas.getContext('2d');
+        let scanPoints = [];
+        let lidarEmitter = { x: 50, y: 50 }; 
+        let obstacles = []; 
+        let mouseInCanvas = false;
+
+        function setupLidarCanvas() {
+            const rect = lidarCanvas.parentElement.getBoundingClientRect();
+            lidarCanvas.width = rect.width > 0 ? rect.width : 500;
+            lidarCanvas.height = rect.height > 0 ? rect.height : 300;
+            initObstacles();
+        }
+
+        function initObstacles() {
+            obstacles = [];
+            const w = lidarCanvas.width || 500;
+            const h = lidarCanvas.height || 300;
+
+            obstacles.push({
+                id: 'OBS-1', name: 'TAMBOR-QUIMICO-A', x: w * 0.12, y: h * 0.65, width: 65, height: 75,
+                realL: 60, realW: 60, realH: 85, realWeight: 190, shape: 'cylinder', stackable: true, priority: 2,
+                scannedProgress: 0, color: '#0ea5e9'
+            });
+            obstacles.push({
+                id: 'OBS-2', name: 'SOPORTE-DIAGONAL-W1', x: w * 0.28, y: h * 0.70, width: 75, height: 55,
+                realL: 80, realW: 60, realH: 60, realWeight: 110, shape: 'wedge', stackable: true, priority: 2,
+                scannedProgress: 0, color: '#f59e0b'
+            });
+            obstacles.push({
+                id: 'OBS-3', name: 'EJE-ROTOR-AEREO', x: w * 0.46, y: h * 0.52, width: 110, height: 40,
+                realL: 140, realW: 30, realH: 30, realWeight: 310, shape: 'box', stackable: true, priority: 1,
+                scannedProgress: 0, color: '#10b981'
+            });
+            obstacles.push({
+                id: 'OBS-4', name: 'MOTOR-L-COMP', x: w * 0.70, y: h * 0.55, width: 75, height: 85,
+                realL: 80, realW: 80, realH: 90, realWeight: 420, shape: 'lshape', stackable: false, priority: 1,
+                scannedProgress: 0, color: '#f43f5e'
+            });
+            obstacles.push({
+                id: 'OBS-5', name: 'PLANCHAS-FIBRA-C', x: w * 0.86, y: h * 0.75, width: 85, height: 25,
+                realL: 110, realW: 110, realH: 20, realWeight: 95, shape: 'box', stackable: true, priority: 3,
+                scannedProgress: 0, color: '#a855f7'
+            });
+        }
+
+        function drawLidar() {
+            if (!lidarCanvas || lidarCanvas.width === 0) return;
+            
+            ctxLidar.fillStyle = 'rgba(6, 8, 15, 0.25)';
+            ctxLidar.fillRect(0, 0, lidarCanvas.width, lidarCanvas.height);
+
+            ctxLidar.strokeStyle = '#1e293b';
+            ctxLidar.lineWidth = 1.5;
+            ctxLidar.beginPath();
+            ctxLidar.moveTo(0, lidarCanvas.height - 15);
+            ctxLidar.lineTo(lidarCanvas.width, lidarCanvas.height - 15);
+            ctxLidar.stroke();
+
+            obstacles.forEach(obs => {
+                ctxLidar.strokeStyle = obs.scannedProgress >= 100 ? '#10b981' : '#334155';
+                ctxLidar.lineWidth = obs.scannedProgress >= 100 ? 1.5 : 1;
+                ctxLidar.setLineDash([4, 4]);
+
+                if (obs.shape === 'cylinder') {
+                    ctxLidar.beginPath();
+                    ctxLidar.ellipse(obs.x + obs.width/2, obs.y + 10, obs.width/2, 8, 0, 0, Math.PI * 2);
+                    ctxLidar.moveTo(obs.x, obs.y + 10);
+                    ctxLidar.lineTo(obs.x, obs.y + obs.height - 10);
+                    ctxLidar.ellipse(obs.x + obs.width/2, obs.y + obs.height - 10, obs.width/2, 8, 0, 0, Math.PI * 2);
+                    ctxLidar.lineTo(obs.x + obs.width, obs.y + obs.height - 10);
+                    ctxLidar.lineTo(obs.x + obs.width, obs.y + 10);
+                    ctxLidar.stroke();
+                } else if (obs.shape === 'wedge') {
+                    ctxLidar.beginPath();
+                    ctxLidar.moveTo(obs.x, obs.y + obs.height);
+                    ctxLidar.lineTo(obs.x + obs.width, obs.y + obs.height);
+                    ctxLidar.lineTo(obs.x, obs.y);
+                    ctxLidar.closePath();
+                    ctxLidar.stroke();
+                } else if (obs.shape === 'lshape') {
+                    ctxLidar.beginPath();
+                    ctxLidar.moveTo(obs.x, obs.y);
+                    ctxLidar.lineTo(obs.x + obs.width/2, obs.y);
+                    ctxLidar.lineTo(obs.x + obs.width/2, obs.y + obs.height/2);
+                    ctxLidar.lineTo(obs.x + obs.width, obs.y + obs.height/2);
+                    ctxLidar.lineTo(obs.x + obs.width, obs.y + obs.height);
+                    ctxLidar.lineTo(obs.x, obs.y + obs.height);
+                    ctxLidar.closePath();
+                    ctxLidar.stroke();
+                } else {
+                    ctxLidar.strokeRect(obs.x, obs.y, obs.width, obs.height);
+                }
+                
+                ctxLidar.setLineDash([]);
+
+                if (obs.scannedProgress > 0) {
+                    ctxLidar.fillStyle = `rgba(14, 165, 233, ${obs.scannedProgress / 300})`;
+                    ctxLidar.fillRect(obs.x, obs.y, obs.width, obs.height);
+                }
+
+                if (obs.scannedProgress > 0 && obs.scannedProgress < 100) {
+                    ctxLidar.fillStyle = '#0ea5e9';
+                    ctxLidar.font = '9px monospace';
+                    ctxLidar.fillText(`LIDAR: ${Math.floor(obs.scannedProgress)}%`, obs.x, obs.y - 12);
+                } else if (obs.scannedProgress >= 100) {
+                    ctxLidar.fillStyle = '#10b981';
+                    ctxLidar.font = '10px monospace';
+                    ctxLidar.fillText(`Firma: ${obs.shape.toUpperCase()} ✓`, obs.x, obs.y - 12);
+                }
+            });
+
+            scanPoints.forEach(pt => {
+                ctxLidar.fillStyle = `rgba(34, 197, 94, ${pt.life})`;
+                ctxLidar.beginPath();
+                ctxLidar.arc(pt.x, pt.y, 2, 0, Math.PI * 2);
+                ctxLidar.fill();
+                pt.life -= 0.005; 
+            });
+            scanPoints = scanPoints.filter(pt => pt.life > 0);
+
+            if (mouseInCanvas) {
+                ctxLidar.fillStyle = '#ef4444';
+                ctxLidar.beginPath();
+                ctxLidar.arc(lidarEmitter.x, lidarEmitter.y, 5, 0, Math.PI * 2);
+                ctxLidar.fill();
+
+                const laserCones = 15;
+                const spreadAngle = Math.PI / 4; 
+                const centerAngle = Math.atan2((lidarCanvas.height - 20) - lidarEmitter.y, lidarCanvas.width/2 - lidarEmitter.x);
+
+                ctxLidar.lineWidth = 0.5;
+                let obstacleScannedThisFrame = null;
+
+                for (let i = 0; i < laserCones; i++) {
+                    const angle = centerAngle - (spreadAngle / 2) + (spreadAngle * (i / (laserCones - 1)));
+                    
+                    let targetX = lidarEmitter.x + Math.cos(angle) * 600;
+                    let targetY = lidarEmitter.y + Math.sin(angle) * 600;
+
+                    let closestDist = 9999;
+                    let hitX = targetX;
+                    let hitY = targetY;
+                    let hitObstacle = null;
+
+                    obstacles.forEach(obs => {
+                        const bounds = {
+                            left: obs.x,
+                            right: obs.x + obs.width,
+                            top: obs.y,
+                            bottom: obs.y + obs.height
+                        };
+
+                        const steps = 120;
+                        for (let s = 0; s < steps; s++) {
+                            const ratio = s / steps;
+                            const rx = lidarEmitter.x + (targetX - lidarEmitter.x) * ratio;
+                            const ry = lidarEmitter.y + (targetY - lidarEmitter.y) * ratio;
+
+                            if (rx >= bounds.left && rx <= bounds.right && ry >= bounds.top && ry <= bounds.bottom) {
+                                const dist = Math.hypot(rx - lidarEmitter.x, ry - lidarEmitter.y);
+                                if (dist < closestDist) {
+                                    closestDist = dist;
+                                    hitX = rx;
+                                    hitY = ry;
+                                    hitObstacle = obs;
+                                }
+                                break;
+                            }
+                        }
+                    });
+
+                    ctxLidar.strokeStyle = 'rgba(239, 68, 68, 0.35)';
+                    ctxLidar.beginPath();
+                    ctxLidar.moveTo(lidarEmitter.x, lidarEmitter.y);
+                    ctxLidar.lineTo(hitX, hitY);
+                    ctxLidar.stroke();
+
+                    if (closestDist < 590) {
+                        scanPoints.push({ x: hitX, y: hitY, life: 1.0 });
+                        if (hitObstacle) {
+                            hitObstacle.scannedProgress = Math.min(100, hitObstacle.scannedProgress + 0.3);
+                            obstacleScannedThisFrame = hitObstacle;
+                        }
+                    }
+                }
+
+                if (obstacleScannedThisFrame) {
+                    const obs = obstacleScannedThisFrame;
+                    document.getElementById('hud-laser-dist').innerText = (Math.hypot(lidarEmitter.x - obs.x, lidarEmitter.y - obs.y) / 10).toFixed(1) + " m";
+                    document.getElementById('scan-status-text').innerText = `Modelando firma LiDAR: ${obs.name} (${obs.shape.toUpperCase()})`;
+                    
+                    if (obs.scannedProgress >= 100) {
+                        registerScannedCargo(obs);
+                    }
+                } else {
+                    document.getElementById('hud-laser-dist').innerText = "-- m";
+                    document.getElementById('scan-status-text').innerText = "Dispositivo barriendo playa de almacén...";
+                }
+            }
+
+            requestAnimationFrame(drawLidar);
+        }
+
+        function registerScannedCargo(obs) {
+            if (beachItems.some(item => item.lidarId === obs.id)) return;
+
+            const newItem = {
+                id: `B-${beachItems.length + 1}`,
+                lidarId: obs.id,
+                name: obs.name,
+                l: obs.realL,
+                w: obs.realW,
+                h: obs.realH,
+                weight: obs.realWeight,
+                shape: obs.shape,
+                stackable: obs.stackable,
+                priority: obs.priority
+            };
+
+            beachItems.push(newItem);
+            updateBeachInventoryUI();
+            
+            document.getElementById('scan-status-text').innerText = `✓ ¡Firma geométrica de ${obs.name} registrada!`;
+        }
+
+        lidarCanvas.addEventListener('mousemove', (e) => {
+            const rect = lidarCanvas.getBoundingClientRect();
+            lidarEmitter.x = (e.clientX - rect.left) * (lidarCanvas.width / rect.width);
+            lidarEmitter.y = (e.clientY - rect.top) * (lidarCanvas.height / rect.height);
+            mouseInCanvas = true;
+        });
+
+        lidarCanvas.addEventListener('mouseenter', () => mouseInCanvas = true);
+        lidarCanvas.addEventListener('mouseleave', () => {
+            mouseInCanvas = false;
+            document.getElementById('scan-status-text').innerText = "Dispositivo suspendido. Pasa el cursor para escanear.";
+        });
+
+        lidarCanvas.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) {
+                const touch = e.touches[0];
+                const rect = lidarCanvas.getBoundingClientRect();
+                lidarEmitter.x = (touch.clientX - rect.left) * (lidarCanvas.width / rect.width);
+                lidarEmitter.y = (touch.clientY - rect.top) * (lidarCanvas.height / rect.height);
+                mouseInCanvas = true;
+                e.preventDefault();
+            }
+        }, { passive: false });
+
+        lidarCanvas.addEventListener('touchstart', () => mouseInCanvas = true);
+
+        document.getElementById('btn-clear-beach').addEventListener('click', () => {
+            beachItems = [];
+            optimizedLayout = [];
+            excludedLayout = [];
+            initObstacles();
+            updateBeachInventoryUI();
+            resetOptimizationResults();
+        });
+
+        document.getElementById('btn-quick-fill').addEventListener('click', () => {
+            obstacles.forEach(obs => {
+                if (obs.scannedProgress < 100) {
+                    obs.scannedProgress = 100;
+                    registerScannedCargo(obs);
+                }
+            });
+            updateBeachInventoryUI();
+        });
+
+        // --- INTERFAZ DE USUARIO: GESTIÓN DE INVENTARIO ---
+        function updateBeachInventoryUI() {
+            const tbody = document.getElementById('beach-items-tbody');
+            const emptyState = document.getElementById('beach-empty-state');
+            const badgeCount = document.getElementById('playa-count-badge');
+            const weightBadge = document.getElementById('inventory-total-weight');
+            
+            tbody.innerHTML = '';
+            
+            if (beachItems.length === 0) {
+                emptyState.classList.remove('hidden');
+                badgeCount.innerText = "Vacío";
+                weightBadge.innerText = "Peso Total: 0 kg";
+                document.getElementById('hud-detected').innerText = "0";
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            badgeCount.innerText = `${beachItems.length} bulto${beachItems.length > 1 ? 's' : ''}`;
+            document.getElementById('hud-detected').innerText = beachItems.length;
+
+            let totalWeight = 0;
+
+            beachItems.forEach((item) => {
+                totalWeight += item.weight;
+                const row = document.createElement('tr');
+                row.className = "hover:bg-slate-800/50 transition-colors border-b border-slate-800";
+                
+                let shapeBadge = `<span class="bg-slate-800 border border-slate-700 text-slate-300 px-2 py-0.5 rounded text-[10px] font-mono">Caja</span>`;
+                if (item.shape === 'cylinder') {
+                    shapeBadge = `<span class="bg-blue-900/40 border border-blue-700/30 text-blue-300 px-2 py-0.5 rounded text-[10px] font-mono">Cilindro</span>`;
+                } else if (item.shape === 'wedge') {
+                    shapeBadge = `<span class="bg-amber-900/40 border border-amber-700/30 text-amber-300 px-2 py-0.5 rounded text-[10px] font-mono">Cuña (Rampa)</span>`;
+                } else if (item.shape === 'lshape') {
+                    shapeBadge = `<span class="bg-rose-900/40 border border-rose-700/30 text-rose-300 px-2 py-0.5 rounded text-[10px] font-mono">Forma L</span>`;
+                }
+
+                row.innerHTML = `
+                    <td class="py-2.5 font-medium text-white flex flex-col">
+                        <span>${item.id}</span>
+                        <span class="text-[9px] text-slate-500 font-mono tracking-tighter truncate max-w-[120px]" title="${item.name}">${item.name}</span>
+                    </td>
+                    <td class="py-2.5 text-center font-mono">${item.l}x${item.w}x${item.h}</td>
+                    <td class="py-2.5 text-center">${shapeBadge}</td>
+                    <td class="py-2.5 text-right font-semibold text-slate-300">${item.weight} kg</td>
+                    <td class="py-2.5 text-center">
+                        ${item.stackable 
+                            ? '<span class="text-emerald-400 text-xs px-1.5 py-0.5 rounded bg-emerald-500/10">Apilable</span>' 
+                            : '<span class="text-rose-400 text-xs px-1.5 py-0.5 rounded bg-rose-500/10">Frágil</span>'}
+                    </td>
+                    <td class="py-2.5 text-right">
+                        <button onclick="removeBeachCargo('${item.id}')" class="text-slate-500 hover:text-red-400 p-1 transition-colors">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+
+            weightBadge.innerText = `Peso Total: ${totalWeight} kg`;
+            lucide.createIcons();
+        }
+
+        window.removeBeachCargo = function(id) {
+            const index = beachItems.findIndex(it => it.id === id);
+            if (index !== -1) {
+                const item = beachItems[index];
+                const obs = obstacles.find(o => o.id === item.lidarId);
+                if (obs) obs.scannedProgress = 0;
+
+                beachItems.splice(index, 1);
+                updateBeachInventoryUI();
+                
+                if (optimizedLayout.length > 0) {
+                    optimizedLayout = [];
+                    excludedLayout = [];
+                    resetOptimizationResults();
+                }
+            }
+        };
+
+        document.getElementById('add-cargo-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = document.getElementById('manual-name').value;
+            const l = parseInt(document.getElementById('manual-l').value);
+            const w = parseInt(document.getElementById('manual-w').value);
+            const h = parseInt(document.getElementById('manual-h').value);
+            const shape = document.getElementById('manual-shape').value;
+            const weight = parseInt(document.getElementById('manual-weight').value);
+
+            const newItem = {
+                id: `B-${beachItems.length + 1}`,
+                lidarId: `MANUAL-${Date.now()}`,
+                name: name,
+                l: l,
+                w: w,
+                h: h,
+                shape: shape,
+                stackable: shape !== 'lshape' && shape !== 'wedge',
+                weight: weight,
+                priority: 2
+            };
+
+            beachItems.push(newItem);
+            updateBeachInventoryUI();
+        });
+
+        // --- SELECTOR DE ULD ---
+        const uldSelect = document.getElementById('uld-model-select');
+
+        uldSelect.addEventListener('change', () => {
+            const val = uldSelect.value;
+            const def = uldDefinitions[val];
+
+            uldWidth = def.l;
+            uldDepth = def.w;
+            uldHeight = def.h;
+            maxAllowedWeight = def.maxWeight;
+
+            document.getElementById('label-uld-l').innerText = uldWidth;
+            document.getElementById('label-uld-w').innerText = uldDepth;
+            document.getElementById('label-uld-h').innerText = uldHeight;
+
+            document.getElementById('hint-x').innerText = uldWidth;
+            document.getElementById('hint-y').innerText = uldHeight;
+            document.getElementById('hint-z').innerText = uldDepth;
+
+            const badge = document.getElementById('hull-type-badge');
+            if (def.sloped) {
+                badge.innerText = `CONTOUR (${val})`;
+                badge.className = "text-emerald-400 font-mono";
+                document.getElementById('uld-dimensions-hint').innerText = `Base: ${uldWidth}x${uldDepth} cm | Corte Diagonal superior`;
+            } else {
+                badge.innerText = `RECTANGULAR`;
+                badge.className = "text-sky-400 font-mono";
+                document.getElementById('uld-dimensions-hint').innerText = `Contenedor estándar plano de red. Base completa`;
+            }
+
+            document.getElementById('uld-max-weight').innerText = `${maxAllowedWeight.toLocaleString()} kg`;
+
+            if (optimizedLayout.length > 0) {
+                optimizedLayout = [];
+                excludedLayout = [];
+                resetOptimizationResults();
+            }
+            init3DRenderer();
+        });
+
+        // --- MODELADO DE LÍMITE DE FUSELAJE ---
+        function checkContourLimit(x, y, z, l, h, w) {
+            const currentUld = uldDefinitions[uldSelect.value];
+            if (!currentUld.sloped) return true; 
+
+            const shoulderH = currentUld.shoulderH; 
+            const topL = currentUld.topL; 
+            const baseL = currentUld.l; 
+
+            // Verificar los 4 vértices superiores del bulto respecto al corte inclinado
+            const testVertices = [
+                {x: x, y: y + h},
+                {x: x + l, y: y + h},
+                {x: x, y: y},
+                {x: x + l, y: y}
+            ];
+
+            for (let pt of testVertices) {
+                if (pt.y > shoulderH) {
+                    const ratio = (pt.y - shoulderH) / (uldHeight - shoulderH);
+                    const maxAllowedX = baseL - ratio * (baseL - topL);
+                    if (pt.x > maxAllowedX) {
+                        return false; 
+                    }
+                }
+            }
+            return true;
+        }
+
+        // --- SUB-BOXES (VOXELIZATION PARA GEOMETRÍAS COMPLEJAS) ---
+        // Descompone formas complejas en cajas elementales para colisiones exactas de acoplamiento.
+        function getSubBoxes(item) {
+            const x = item.x;
+            const y = item.y;
+            const z = item.z;
+            const l = item.l;
+            const h = item.h;
+            const w = item.w;
+
+            if (item.shape === 'lshape') {
+                return [
+                    // Base horizontal
+                    { x: x, y: y, z: z, l: l, h: h * 0.5, w: w },
+                    // Bloque vertical acoplado izquierdo
+                    { x: x, y: y + h * 0.5, z: z, l: l * 0.5, h: h * 0.5, w: w }
+                ];
+            } else if (item.shape === 'wedge') {
+                // Una cuña sloping hacia la derecha se modela como una escalera de dos escalones
+                return [
+                    { x: x, y: y, z: z, l: l, h: h * 0.5, w: w }, // Escalón base completo
+                    { x: x, y: y + h * 0.5, z: z, l: l * 0.5, h: h * 0.5, w: w } // Escalón superior izquierdo
+                ];
+            } else {
+                // Caja estándar y Cilindro
+                return [{ x: x, y: y, z: z, l: l, h: h, w: w }];
+            }
+        }
+
+        function check3DCollision(box1, box2) {
+            return (box1.x < box2.x + box2.l && box1.x + box1.l > box2.x &&
+                    box1.y < box2.y + box2.h && box1.y + box1.h > box2.y &&
+                    box1.z < box2.z + box2.w && box1.z + box1.w > box2.z);
+        }
+
+        function checkComplexCollision(newItem, packedItems) {
+            const newSubBoxes = getSubBoxes(newItem);
+            
+            for (let packedItem of packedItems) {
+                const packedSubBoxes = getSubBoxes(packedItem);
+                
+                for (let b1 of newSubBoxes) {
+                    for (let b2 of packedSubBoxes) {
+                        if (check3DCollision(b1, b2)) {
+                            return true; 
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        // --- ALGORITMO COMBINATORIO MEJORADO CON GRAVEDAD FÍSICA ---
+        function runUldOptimization() {
+            if (beachItems.length === 0) {
+                alert("Primero debes registrar bultos por LiDAR.");
+                return;
+            }
+
+            // Clonar playa
+            let itemsToPack = JSON.parse(JSON.stringify(beachItems));
+
+            const enforceCG = document.getElementById('rule-cg').checked;
+            const enforceStack = document.getElementById('rule-stack').checked;
+            const enforceContour = document.getElementById('rule-contour').checked;
+
+            // ORDENACIÓN CLARA: 
+            // 1. Apilables abajo (no frágiles primero si enforceStack)
+            // 2. Pesados abajo (CG)
+            // 3. Mayor volumen primero para asegurar estabilidad estructural
+            itemsToPack.sort((a, b) => {
+                if (enforceStack) {
+                    if (a.stackable !== b.stackable) return a.stackable ? -1 : 1;
+                }
+                if (enforceCG) {
+                    if (b.weight !== a.weight) return b.weight - a.weight;
+                }
+                const volA = a.l * a.w * a.h;
+                const volB = b.l * b.w * b.h;
+                return volB - volA;
+            });
+
+            let packed = [];
+            let excluded = [];
+            let totalWeightPacked = 0;
+
+            // Algoritmo de Generación de Puntos Extremos de Soporte
+            let extremePoints = [{ x: 0, y: 0, z: 0 }];
+
+            for (let item of itemsToPack) {
+                // Regla 1: Control de Peso Máximo Estructural del ULD
+                if (totalWeightPacked + item.weight > maxAllowedWeight) {
+                    excluded.push({ item: item, reason: "Excede carga útil máxima del ULD" });
+                    continue;
+                }
+
+                let placed = false;
+
+                // Definir las orientaciones tridimensionales de empaquetado (Largo x Ancho x Alto)
+                const orientations = [
+                    { l: item.l, w: item.w, h: item.h },
+                    { l: item.w, w: item.l, h: item.h },
+                    { l: item.l, w: item.h, h: item.w },
+                    { l: item.h, w: item.l, h: item.w },
+                    { l: item.w, w: item.h, h: item.l },
+                    { l: item.h, w: item.w, h: item.l }
+                ];
+
+                // Buscar de forma sistemática en todos los puntos de soporte del ULD
+                pointLoop:
+                for (let pt of extremePoints) {
+                    for (let orient of orientations) {
+                        
+                        // Validar límites básicos del volumen del contenedor
+                        if (pt.x + orient.l <= uldWidth && 
+                            pt.z + orient.w <= uldDepth && 
+                            pt.y + orient.h <= uldHeight) {
+
+                            // Inicializar objeto temporal para simular caída física
+                            let tempItem = {
+                                id: item.id,
+                                name: item.name,
+                                x: pt.x,
+                                y: pt.y, // Altura de inicio del punto
+                                z: pt.z,
+                                l: orient.l,
+                                h: orient.h,
+                                w: orient.w,
+                                weight: item.weight,
+                                shape: item.shape,
+                                stackable: item.stackable,
+                                color: getCargoColor(item.id, item.shape)
+                            };
+
+                            // --- ALGORITMO DE GRAVEDAD / CAÍDA SÓLIDA ---
+                            // Hacemos descender la caja paso a paso por el eje Y para que se "asiente" en la superficie más baja posible
+                            let finalY = tempItem.y;
+                            while (finalY > 0) {
+                                tempItem.y = finalY - 1; // Probar 1 cm más abajo
+                                
+                                // ¿Colisiona con objetos ya posicionados?
+                                if (checkComplexCollision(tempItem, packed)) {
+                                    break; // Hay soporte sólido debajo, detener caída.
+                                }
+                                finalY--;
+                            }
+                            tempItem.y = finalY; // Asignar la coordenada Y física final y segura.
+
+                            // Restricción de fuselaje del avión
+                            if (enforceContour) {
+                                if (!checkContourLimit(tempItem.x, tempItem.y, tempItem.z, tempItem.l, tempItem.h, tempItem.w)) {
+                                    continue; // Colisiona con el corte del fuselaje
+                                }
+                            }
+
+                            // Verificar si hay colisión final en su posición de asentamiento
+                            if (checkComplexCollision(tempItem, packed)) {
+                                continue; 
+                            }
+
+                            // Regla de Fragilidad: Validar que no estemos sobre una caja Frágil
+                            if (enforceStack && tempItem.y > 0) {
+                                const itemUnder = findItemUnderneath(tempItem.x, tempItem.z, tempItem.l, tempItem.w, tempItem.y, packed);
+                                if (itemUnder && !itemUnder.stackable) {
+                                    continue; // No apilable encima de frágil
+                                }
+                            }
+
+                            // Registro final de posicionamiento exitoso
+                            packed.push(tempItem);
+                            totalWeightPacked += item.weight;
+
+                            // Actualizar lista de puntos de anclaje combinatorio basados en las esquinas de la nueva caja
+                            extremePoints.push({ x: tempItem.x + tempItem.l, y: tempItem.y, z: tempItem.z });
+                            extremePoints.push({ x: tempItem.x, y: tempItem.y, z: tempItem.z + tempItem.w });
+                            extremePoints.push({ x: tempItem.x, y: tempItem.y + tempItem.h, z: tempItem.z });
+
+                            // Ordenar de nuevo los puntos de soporte para favorecer la compactación (abajo -> atrás -> izquierda)
+                            extremePoints.sort((a, b) => {
+                                if (a.y !== b.y) return a.y - b.y;
+                                if (a.z !== b.z) return a.z - b.z;
+                                return a.x - b.x;
+                            });
+
+                            placed = true;
+                            break pointLoop; // Avanzar a la siguiente caja
+                        }
+                    }
+                }
+
+                if (!placed) {
+                    excluded.push({ item: item, reason: "No hay espacio geométrico óptimo disponible" });
+                }
+            }
+
+            optimizedLayout = packed;
+            excludedLayout = excluded;
+
+            document.getElementById('no-optimization-msg').classList.add('hidden');
+            updateOptimizationMetrics(itemsToPack.length);
+            updatePlanAndExcludedUI();
+            init3DRenderer();
+        }
+
+        function findItemUnderneath(x, z, l, w, y, packed) {
+            for (let item of packed) {
+                if (Math.abs((item.y + item.h) - y) <= 1.5) {
+                    const xOverlap = Math.max(0, Math.min(x + l, item.x + item.l) - Math.max(x, item.x));
+                    const zOverlap = Math.max(0, Math.min(z + w, item.z + item.w) - Math.max(z, item.z));
+                    if (xOverlap > 0 && zOverlap > 0) {
+                        return item;
+                    }
+                }
+            }
+            return null;
+        }
+
+        // --- ACTUALIZAR INTERFAZ DEL PLAN Y EXCLUIDOS ---
+        function updatePlanAndExcludedUI() {
+            const planContainer = document.getElementById('packing-steps-container');
+            const excludedContainer = document.getElementById('unpacked-items-container');
+
+            // 1. Mostrar Plan paso a paso
+            planContainer.innerHTML = '';
+            if (optimizedLayout.length === 0) {
+                planContainer.innerHTML = `<p class="text-slate-500 italic text-center mt-8">Ejecuta la optimización para calcular.</p>`;
+            } else {
+                optimizedLayout.forEach((item, index) => {
+                    const stepDiv = document.createElement('div');
+                    stepDiv.className = "bg-slate-900/80 p-2 rounded-lg border border-slate-800 flex items-center justify-between hover:border-brand-500/50 transition-colors cursor-pointer";
+                    stepDiv.setAttribute('onmouseenter', `highlightBox3D(${index})`);
+                    stepDiv.setAttribute('onmouseleave', `highlightBox3D(-1)`);
+                    
+                    stepDiv.innerHTML = `
+                        <div class="flex items-center gap-2">
+                            <span class="w-5 h-5 rounded-full bg-brand-600 flex items-center justify-center text-[10px] font-bold text-white">${index + 1}</span>
+                            <div>
+                                <h4 class="font-bold text-white text-[11px]">${item.name} (${item.shape.toUpperCase()})</h4>
+                                <p class="text-[10px] text-slate-400">Coordenadas: X:${item.x} Y:${item.y} Z:${item.z} cm</p>
+                            </div>
+                        </div>
+                        <span class="text-[10px] font-mono text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded">${item.weight} kg</span>
+                    `;
+                    planContainer.appendChild(stepDiv);
+                });
+            }
+
+            // 2. Mostrar Cargas Excluidas
+            excludedContainer.innerHTML = '';
+            if (excludedLayout.length === 0) {
+                excludedContainer.innerHTML = `
+                    <div class="text-center py-8 text-emerald-400">
+                        <i data-lucide="check-circle" class="w-8 h-8 mx-auto mb-1 opacity-60"></i>
+                        <p class="font-semibold">¡Consolidación Completa!</p>
+                        <p class="text-[10px] text-slate-500">Todos los bultos se han organizado con éxito.</p>
+                    </div>
+                `;
+            } else {
+                excludedLayout.forEach(({ item, reason }) => {
+                    const itemDiv = document.createElement('div');
+                    itemDiv.className = "bg-red-950/20 p-2 rounded-lg border border-red-900/30 flex flex-col gap-0.5";
+                    itemDiv.innerHTML = `
+                        <div class="flex justify-between items-center">
+                            <span class="font-bold text-red-400 text-[11px]">${item.name}</span>
+                            <span class="text-[10px] font-mono text-red-400 bg-red-500/15 px-1.5 py-0.5 rounded">${item.weight} kg</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400">Motivo: <strong class="text-slate-300">${reason}</strong></p>
+                    `;
+                    excludedContainer.appendChild(itemDiv);
+                });
+            }
+            lucide.createIcons();
+        }
+
+        window.highlightBox3D = function(index) {
+            hoveredBoxIndex = index;
+            render3D();
+        }
+
+        // --- MÉTODOS DE COLOR ---
+        function getCargoColor(id, shape) {
+            const idx = parseInt(id.replace(/\D/g, '')) || 0;
+            if (shape === 'cylinder') {
+                const blues = ['#0ea5e9', '#0284c7', '#2563eb'];
+                return blues[idx % blues.length];
+            } else if (shape === 'wedge') {
+                const ambers = ['#f59e0b', '#d97706', '#b45309'];
+                return ambers[idx % ambers.length];
+            } else if (shape === 'lshape') {
+                const roses = ['#ec4899', '#f43f5e', '#be123c'];
+                return roses[idx % roses.length];
+            } else {
+                const greens = ['#10b981', '#059669', '#0f766e'];
+                return greens[idx % greens.length];
+            }
+        }
+
+        // --- DASHBOARD DE MÉTRICAS ---
+        function updateOptimizationMetrics(totalItemsToPack) {
+            const packedCount = optimizedLayout.length;
+            const uldVolumeCm3 = uldWidth * uldDepth * uldHeight;
+            const uldVolumeM3 = uldVolumeCm3 / 1000000;
+            
+            let packedVolumeCm3 = 0;
+            let totalWeight = 0;
+
+            optimizedLayout.forEach(item => {
+                packedVolumeCm3 += (item.l * item.w * item.h);
+                totalWeight += item.weight;
+            });
+
+            const packedVolumeM3 = packedVolumeCm3 / 1000000;
+            const volPercent = ((packedVolumeCm3 / uldVolumeCm3) * 100).toFixed(1);
+            const weightPercent = ((totalWeight / maxAllowedWeight) * 100).toFixed(1);
+            const packingEfficiency = totalItemsToPack > 0 ? ((packedCount / totalItemsToPack) * 100).toFixed(0) : "0";
+
+            document.getElementById('metric-vol-percent').innerText = `${volPercent}%`;
+            document.getElementById('metric-vol-ratio').innerText = `(${packedVolumeM3.toFixed(2)}m³ / ${uldVolumeM3.toFixed(2)}m³)`;
+            
+            const wtPercentEl = document.getElementById('metric-weight-percent');
+            wtPercentEl.innerText = `${weightPercent}%`;
+            wtPercentEl.className = parseFloat(weightPercent) > 90 ? "text-base font-bold font-mono text-red-400" : "text-base font-bold font-mono text-amber-400";
+            document.getElementById('metric-weight-ratio').innerText = `(${totalWeight} kg / ${maxAllowedWeight} kg)`;
+
+            document.getElementById('metric-efficiency').innerText = `${packingEfficiency}%`;
+            document.getElementById('metric-packed-count').innerText = `${packedCount}/${totalItemsToPack}`;
+
+            let sumWX = 0, sumWZ = 0, sumWeight = 0;
+            optimizedLayout.forEach(item => {
+                sumWX += ((item.x + item.l/2) * item.weight);
+                sumWZ += ((item.z + item.w/2) * item.weight);
+                sumWeight += item.weight;
+            });
+
+            if (sumWeight > 0) {
+                const cgXPercent = ((sumWX / sumWeight) / uldWidth * 100).toFixed(0);
+                const cgZPercent = ((sumWZ / sumWeight) / uldDepth * 100).toFixed(0);
+                const cgEl = document.getElementById('metric-cg-status');
+                cgEl.innerText = `X:${cgXPercent}% | Z:${cgZPercent}%`;
+                
+                const xDev = Math.abs(parseInt(cgXPercent) - 50);
+                const zDev = Math.abs(parseInt(cgZPercent) - 50);
+                if (xDev > 15 || zDev > 15) {
+                    cgEl.className = "text-xs font-bold text-red-400 font-mono";
+                } else {
+                    cgEl.className = "text-xs font-bold text-emerald-400 font-mono";
+                }
+            } else {
+                document.getElementById('metric-cg-status').innerText = "X:50% | Z:50%";
+            }
+        }
+
+        function resetOptimizationResults() {
+            document.getElementById('no-optimization-msg').classList.remove('hidden');
+            document.getElementById('metric-vol-percent').innerText = "0%";
+            document.getElementById('metric-vol-ratio').innerText = "(0.0m³ / 3.4m³)";
+            document.getElementById('metric-weight-percent').innerText = "0%";
+            document.getElementById('metric-weight-ratio').innerText = "(0 kg / 0 kg)";
+            document.getElementById('metric-efficiency').innerText = "0%";
+            document.getElementById('metric-packed-count').innerText = "0/0";
+            document.getElementById('metric-cg-status').innerText = "X:50% | Z:50%";
+            
+            document.getElementById('packing-steps-container').innerHTML = `<p class="text-slate-500 italic text-center mt-8">Ejecuta la optimización para calcular.</p>`;
+            document.getElementById('unpacked-items-container').innerHTML = `<p class="text-slate-500 italic text-center mt-8">Todos los bultos cupieron en el último cálculo.</p>`;
+
+            const canvas3D = document.getElementById('uld-3d-canvas');
+            const ctx3D = canvas3D.getContext('2d');
+            ctx3D.clearRect(0, 0, canvas3D.width, canvas3D.height);
+        }
+
+        // --- PROYECCIÓN Y VISUALIZADOR 3D AVANZADO ---
+        const canvas3D = document.getElementById('uld-3d-canvas');
+        const ctx3D = canvas3D.getContext('2d');
+        
+        let cameraAngleX = 0.6;  
+        let cameraAngleY = 0.5;  
+        let cameraScale = 1.3;   
+        let isDragging3D = false;
+        let lastMouseX, lastMouseY;
+        let hoveredBoxIndex = -1;
+
+        function setup3DCanvas() {
+            const rect = canvas3D.parentElement.getBoundingClientRect();
+            canvas3D.width = rect.width > 0 ? rect.width : 600;
+            canvas3D.height = rect.height > 0 ? rect.height : 400;
+            if (optimizedLayout.length > 0) render3D();
+        }
+
+        function init3DRenderer() {
+            setup3DCanvas();
+            render3D();
+        }
+
+        function project3D(x, y, z) {
+            const cx = x - uldWidth / 2;
+            const cy = y - uldHeight / 2;
+            const cz = z - uldDepth / 2;
+
+            const x1 = cx * Math.cos(cameraAngleX) - cz * Math.sin(cameraAngleX);
+            const z1 = cx * Math.sin(cameraAngleX) + cz * Math.cos(cameraAngleX);
+
+            const y2 = cy * Math.cos(cameraAngleY) - z1 * Math.sin(cameraAngleY);
+            const z2 = cy * Math.sin(cameraAngleY) + z1 * Math.cos(cameraAngleY);
+
+            const screenX = canvas3D.width / 2 + x1 * cameraScale;
+            const screenY = canvas3D.height / 2 - y2 * cameraScale;
+
+            return { x: screenX, y: screenY, depth: z2 };
+        }
+
+        function drawPolygonalCargo(item, isHighlighted) {
+            const { x, y, z, l, h, w, shape, color } = item;
+            
+            if (shape === 'cylinder') {
+                const segments = 8;
+                const r = Math.min(l, w) / 2;
+                const cx = x + l/2;
+                const cz = z + w/2;
+
+                let bottomCap = [];
+                let topCap = [];
+
+                for (let i = 0; i < segments; i++) {
+                    const angle = (i / segments) * Math.PI * 2;
+                    const px = cx + Math.cos(angle) * r;
+                    const pz = cz + Math.sin(angle) * r;
+                    bottomCap.push(project3D(px, y, pz));
+                    topCap.push(project3D(px, y + h, pz));
+                }
+
+                let sideFaces = [];
+                for (let i = 0; i < segments; i++) {
+                    const next = (i + 1) % segments;
+                    const d = (bottomCap[i].depth + bottomCap[next].depth + topCap[i].depth + topCap[next].depth) / 4;
+                    sideFaces.push({ idxs: [i, next], depth: d });
+                }
+
+                sideFaces.sort((a, b) => b.depth - a.depth);
+
+                sideFaces.forEach(face => {
+                    const i = face.idxs[0];
+                    const next = face.idxs[1];
+                    ctx3D.beginPath();
+                    ctx3D.moveTo(bottomCap[i].x, bottomCap[i].y);
+                    ctx3D.lineTo(bottomCap[next].x, bottomCap[next].y);
+                    ctx3D.lineTo(topCap[next].x, topCap[next].y);
+                    ctx3D.lineTo(topCap[i].x, topCap[i].y);
+                    ctx3D.closePath();
+
+                    ctx3D.fillStyle = adjustColorBrightness(color, -20 + (isHighlighted ? 30 : 0));
+                    ctx3D.fill();
+                    ctx3D.strokeStyle = 'rgba(15, 23, 42, 0.4)';
+                    ctx3D.stroke();
+                });
+
+                ctx3D.beginPath();
+                ctx3D.moveTo(topCap[0].x, topCap[0].y);
+                for (let i = 1; i < segments; i++) ctx3D.lineTo(topCap[i].x, topCap[i].y);
+                ctx3D.closePath();
+                ctx3D.fillStyle = adjustColorBrightness(color, 15 + (isHighlighted ? 45 : 0));
+                ctx3D.fill();
+                ctx3D.strokeStyle = isHighlighted ? '#ffffff' : 'rgba(15, 23, 42, 0.5)';
+                ctx3D.stroke();
+
+            } else if (shape === 'wedge') {
+                const vertices = [
+                    project3D(x, y, z),         
+                    project3D(x + l, y, z),     
+                    project3D(x + l, y, z + w), 
+                    project3D(x, y, z + w),     
+                    project3D(x, y + h, z),     
+                    project3D(x, y + h, z + w)  
+                ];
+
+                const faces = [
+                    { idxs: [0, 1, 2, 3], name: 'base' },
+                    { idxs: [0, 4, 5, 3], name: 'back' },
+                    { idxs: [1, 2, 5, 4], name: 'slope' }, 
+                    { idxs: [0, 1, 4], name: 'left' },
+                    { idxs: [3, 2, 5], name: 'right' }
+                ];
+
+                faces.forEach(f => f.depth = f.idxs.reduce((sum, idx) => sum + vertices[idx].depth, 0) / f.idxs.length);
+                faces.sort((a, b) => b.depth - a.depth);
+
+                faces.forEach(f => {
+                    ctx3D.beginPath();
+                    ctx3D.moveTo(vertices[f.idxs[0]].x, vertices[f.idxs[0]].y);
+                    for (let s = 1; s < f.idxs.length; s++) ctx3D.lineTo(vertices[f.idxs[s]].x, vertices[f.idxs[s]].y);
+                    ctx3D.closePath();
+
+                    let sh = f.name === 'slope' ? 20 : (f.name === 'back' ? -20 : 0);
+                    ctx3D.fillStyle = adjustColorBrightness(color, sh + (isHighlighted ? 40 : 0));
+                    ctx3D.fill();
+                    ctx3D.strokeStyle = isHighlighted ? '#ffffff' : 'rgba(15, 23, 42, 0.4)';
+                    ctx3D.stroke();
+                });
+
+            } else if (shape === 'lshape') {
+                const splitL = l * 0.5;
+                drawPrism(x, y, z, l, h * 0.5, w, 'rgba(15, 23, 42, 0.5)', color, isHighlighted);
+                drawPrism(x, y + h * 0.5, z, splitL, h * 0.5, w, 'rgba(15, 23, 42, 0.5)', adjustColorBrightness(color, -10), isHighlighted);
+            } else {
+                drawPrism(x, y, z, l, h, w, 'rgba(15, 23, 42, 0.5)', color, isHighlighted);
+            }
+        }
+
+        function drawPrism(x, y, z, l, h, w, strokeColor, fillColor, isHighlighted) {
+            const vertices = [
+                project3D(x, y, z),
+                project3D(x + l, y, z),
+                project3D(x + l, y, z + w),
+                project3D(x, y, z + w),
+                project3D(x, y + h, z),
+                project3D(x + l, y + h, z),
+                project3D(x + l, y + h, z + w),
+                project3D(x, y + h, z + w)
+            ];
+
+            const faces = [
+                { idxs: [0, 1, 5, 4], name: 'back' },
+                { idxs: [1, 2, 6, 5], name: 'right' },
+                { idxs: [2, 3, 7, 6], name: 'front' },
+                { idxs: [3, 0, 4, 7], name: 'left' },
+                { idxs: [4, 5, 6, 7], name: 'top' },
+                { idxs: [0, 1, 2, 3], name: 'bottom' }
+            ];
+
+            faces.forEach(face => {
+                face.depth = face.idxs.reduce((sum, idx) => sum + vertices[idx].depth, 0) / 4;
+            });
+
+            faces.sort((a, b) => b.depth - a.depth);
+
+            faces.forEach(face => {
+                ctx3D.beginPath();
+                ctx3D.moveTo(vertices[face.idxs[0]].x, vertices[face.idxs[0]].y);
+                for (let i = 1; i < face.idxs.length; i++) {
+                    ctx3D.lineTo(vertices[face.idxs[i]].x, vertices[face.idxs[i]].y);
+                }
+                ctx3D.closePath();
+
+                let shade = 0;
+                if (face.name === 'top') shade = 25;
+                else if (face.name === 'front' || face.name === 'left') shade = -15;
+                else if (face.name === 'right' || face.name === 'back') shade = -35;
+
+                ctx3D.fillStyle = adjustColorBrightness(fillColor, shade + (isHighlighted ? 40 : 0));
+                ctx3D.fill();
+
+                ctx3D.strokeStyle = isHighlighted ? '#ffffff' : strokeColor;
+                ctx3D.lineWidth = isHighlighted ? 1.8 : 0.8;
+                ctx3D.stroke();
+            });
+        }
+
+        function adjustColorBrightness(hex, percent) {
+            let num = parseInt(hex.replace("#",""), 16),
+                amt = Math.round(2.55 * percent),
+                R = (num >> 16) + amt,
+                G = (num >> 8 & 0x00FF) + amt,
+                B = (num & 0x0000FF) + amt;
+            return "#" + (0x1000000 + (R<255?R<0?0:R:255)*0x10000 + (G<255?G<0?0:G:255)*0x100 + (B<255?B<0?0:B:255)).toString(16).slice(1);
+        }
+
+        function render3D() {
+            if (!canvas3D || canvas3D.width === 0) return;
+            
+            ctx3D.fillStyle = '#090d16';
+            ctx3D.fillRect(0, 0, canvas3D.width, canvas3D.height);
+
+            const heightCutoffPercent = parseFloat(document.getElementById('uld-height-cut').value) / 100;
+            const maxAllowedH = uldHeight * heightCutoffPercent;
+
+            const currentUld = uldDefinitions[uldSelect.value];
+
+            ctx3D.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+            ctx3D.lineWidth = 1.0;
+            ctx3D.setLineDash([5, 5]);
+
+            let c0, c1, c2, c3, c4, c5, c6, c7;
+
+            if (currentUld.sloped) {
+                const sh = currentUld.shoulderH;
+                const topL = currentUld.topL;
+
+                c0 = project3D(0, 0, 0);
+                c1 = project3D(uldWidth, 0, 0);
+                c2 = project3D(uldWidth, 0, uldDepth);
+                c3 = project3D(0, 0, uldDepth);
+
+                const sh1 = project3D(uldWidth, sh, 0);
+                const sh2 = project3D(uldWidth, sh, uldDepth);
+                const sh3 = project3D(0, sh, uldDepth);
+                const sh4 = project3D(0, sh, 0);
+
+                c4 = project3D(0, uldHeight, 0);
+                c5 = project3D(topL, uldHeight, 0);
+                c6 = project3D(topL, uldHeight, uldDepth);
+                c7 = project3D(0, uldHeight, uldDepth);
+
+                const frameLines = [
+                    [c0, c1], [c1, c2], [c2, c3], [c3, c0], 
+                    [c4, c5], [c5, c6], [c6, c7], [c7, c4], 
+                    [sh4, sh1], [sh1, sh2], [sh2, sh3], [sh3, sh4], 
+                    [c0, sh4], [c3, sh3], [sh4, c4], [sh3, c7], 
+                    [c1, sh1], [c2, sh2], [sh1, c5], [sh2, c6]  
+                ];
+
+                frameLines.forEach(line => {
+                    ctx3D.beginPath();
+                    ctx3D.moveTo(line[0].x, line[0].y);
+                    ctx3D.lineTo(line[1].x, line[1].y);
+                    ctx3D.stroke();
+                });
+            } else {
+                c0 = project3D(0, 0, 0);
+                c1 = project3D(uldWidth, 0, 0);
+                c2 = project3D(uldWidth, 0, uldDepth);
+                c3 = project3D(0, 0, uldDepth);
+                c4 = project3D(0, uldHeight, 0);
+                c5 = project3D(uldWidth, uldHeight, 0);
+                c6 = project3D(uldWidth, uldHeight, uldDepth);
+                c7 = project3D(0, uldHeight, uldDepth);
+
+                const lines = [
+                    [c0, c1], [c1, c2], [c2, c3], [c3, c0],
+                    [c4, c5], [c5, c6], [c6, c7], [c7, c4],
+                    [c0, c4], [c1, c5], [c2, c6], [c3, c7]
+                ];
+
+                lines.forEach(line => {
+                    ctx3D.beginPath();
+                    ctx3D.moveTo(line[0].x, line[0].y);
+                    ctx3D.lineTo(line[1].x, line[1].y);
+                    ctx3D.stroke();
+                });
+            }
+            
+            ctx3D.setLineDash([]);
+
+            ctx3D.fillStyle = 'rgba(30, 41, 59, 0.45)';
+            ctx3D.beginPath();
+            ctx3D.moveTo(c0.x, c0.y);
+            ctx3D.lineTo(c1.x, c1.y);
+            ctx3D.lineTo(c2.x, c2.y);
+            ctx3D.lineTo(c3.x, c3.y);
+            ctx3D.closePath();
+            ctx3D.fill();
+
+            let itemsToRender = optimizedLayout
+                .filter(item => item.y <= maxAllowedH) 
+                .map((item, index) => {
+                    const centerProj = project3D(item.x + item.l/2, item.y + item.h/2, item.z + item.w/2);
+                    return { ...item, originalIndex: index, projDepth: centerProj.depth };
+                });
+
+            itemsToRender.sort((a, b) => b.projDepth - a.projDepth);
+
+            itemsToRender.forEach(item => {
+                const isSelected = item.originalIndex === hoveredBoxIndex;
+                drawPolygonalCargo(item, isSelected);
+            });
+
+            ctx3D.strokeStyle = 'rgba(234, 179, 8, 0.4)';
+            ctx3D.lineWidth = 1.5;
+            ctx3D.beginPath();
+            ctx3D.moveTo(c3.x, c3.y);
+            ctx3D.lineTo(c2.x, c2.y);
+            ctx3D.lineTo(c6.x, c6.y);
+            ctx3D.lineTo(c7.x, c7.y);
+            ctx3D.closePath();
+            ctx3D.stroke();
+
+            if (optimizedLayout.length > 0) {
+                let sumWX = 0, sumWZ = 0, sumWeight = 0;
+                optimizedLayout.forEach(item => {
+                    sumWX += ((item.x + item.l/2) * item.weight);
+                    sumWZ += ((item.z + item.w/2) * item.weight);
+                    sumWeight += item.weight;
+                });
+
+                if (sumWeight > 0) {
+                    const cgX = sumWX / sumWeight;
+                    const cgZ = sumWZ / sumWeight;
+                    const cgProj = project3D(cgX, 0, cgZ);
+
+                    ctx3D.strokeStyle = '#f43f5e';
+                    ctx3D.lineWidth = 2;
+                    ctx3D.beginPath();
+                    ctx3D.moveTo(cgProj.x - 12, cgProj.y);
+                    ctx3D.lineTo(cgProj.x + 12, cgProj.y);
+                    ctx3D.moveTo(cgProj.x, cgProj.y - 12);
+                    ctx3D.lineTo(cgProj.x, cgProj.y + 12);
+                    ctx3D.stroke();
+
+                    ctx3D.beginPath();
+                    ctx3D.arc(cgProj.x, cgProj.y, 6, 0, Math.PI * 2);
+                    ctx3D.stroke();
+
+                    ctx3D.fillStyle = '#f43f5e';
+                    ctx3D.font = 'bold 9px monospace';
+                    ctx3D.fillText("CG-Vuelo", cgProj.x + 10, cgProj.y - 5);
+                }
+            }
+        }
+
+        canvas3D.addEventListener('mousedown', (e) => {
+            isDragging3D = true;
+            lastMouseX = e.clientX;
+            lastMouseY = e.clientY;
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging3D = false;
+        });
+
+        canvas3D.addEventListener('mousemove', (e) => {
+            const rect = canvas3D.getBoundingClientRect();
+            const mouseX = e.clientX;
+            const mouseY = e.clientY;
+
+            if (isDragging3D) {
+                const deltaX = mouseX - lastMouseX;
+                const deltaY = mouseY - lastMouseY;
+
+                cameraAngleX += deltaX * 0.01;
+                cameraAngleY += deltaY * 0.01;
+                cameraAngleY = Math.max(-1.2, Math.min(1.2, cameraAngleY));
+
+                lastMouseX = mouseX;
+                lastMouseY = mouseY;
+                render3D();
+            } else {
+                const canvasX = mouseX - rect.left;
+                const canvasY = mouseY - rect.top;
+                
+                let foundIndex = -1;
+                const heightCutoffPercent = parseFloat(document.getElementById('uld-height-cut').value) / 100;
+                const maxAllowedH = uldHeight * heightCutoffPercent;
+
+                let itemsToCheck = optimizedLayout
+                    .filter(item => item.y <= maxAllowedH)
+                    .map((item, index) => {
+                        const centerProj = project3D(item.x + item.l/2, item.y + item.h/2, item.z + item.w/2);
+                        return { ...item, originalIndex: index, projDepth: centerProj.depth };
+                    });
+
+                itemsToCheck.sort((a, b) => a.projDepth - b.projDepth);
+
+                for (let item of itemsToCheck) {
+                    const p = project3D(item.x + item.l/2, item.y + item.h/2, item.z + item.w/2);
+                    const screenDist = Math.hypot(p.x - canvasX, p.y - canvasY);
+                    const boundingRadius = Math.max(item.l, item.w, item.h) * cameraScale * 0.5;
+
+                    if (screenDist < boundingRadius) {
+                        foundIndex = item.originalIndex;
+                        break;
+                    }
+                }
+
+                if (foundIndex !== hoveredBoxIndex) {
+                    hoveredBoxIndex = foundIndex;
+                    render3D();
+                    updateHoverBoxDetails(foundIndex);
+                }
+            }
+        });
+
+        function updateHoverBoxDetails(index) {
+            const panel = document.getElementById('hover-box-details');
+            if (index === -1) {
+                panel.classList.add('hidden');
+                return;
+            }
+
+            const box = optimizedLayout[index];
+            document.getElementById('detail-box-name').innerText = box.name;
+            document.getElementById('detail-box-shape').innerText = box.shape.toUpperCase();
+            document.getElementById('detail-box-dim').innerText = `${box.l}x${box.w}x${box.h} cm`;
+            document.getElementById('detail-box-weight').innerText = `${box.weight} kg`;
+            document.getElementById('detail-box-pos').innerText = `X:${box.x} Y:${box.y} Z:${box.z}`;
+            document.getElementById('detail-box-stack').innerText = box.stackable ? "Sí" : "Frágil (No)";
+
+            panel.classList.remove('hidden');
+        }
+
+        const heightCutSlider = document.getElementById('uld-height-cut');
+        const heightCutLabel = document.getElementById('uld-height-cut-label');
+        
+        heightCutSlider.addEventListener('input', () => {
+            const val = heightCutSlider.value;
+            heightCutLabel.innerText = `${val}%`;
+            if (optimizedLayout.length > 0) render3D();
+        });
+
+        document.getElementById('btn-run-optimization').addEventListener('click', runUldOptimization);
+
+        // --- CARGAR DATOS INICIALES DEMO (Irregulares y combinables) ---
+        window.addEventListener('load', () => {
+            setupLidarCanvas();
+            setup3DCanvas();
+            drawLidar();
+
+            beachItems = [
+                { id: "B-1", lidarId: "OBS-1", name: "TAMBOR-QUIMICO-A", l: 60, w: 60, h: 85, weight: 190, shape: "cylinder", stackable: true, priority: 2 },
+                { id: "B-2", lidarId: "OBS-2", name: "SOPORTE-DIAGONAL-W1", l: 80, w: 60, h: 60, weight: 110, shape: "wedge", stackable: true, priority: 2 },
+                { id: "B-3", lidarId: "OBS-3", name: "EJE-ROTOR-AEREO", l: 140, w: 30, h: 30, weight: 310, shape: "box", stackable: true, priority: 1 },
+                { id: "B-4", lidarId: "OBS-4", name: "MOTOR-L-COMP", l: 80, w: 80, h: 90, weight: 420, shape: "lshape", stackable: false, priority: 1 },
+                { id: "B-5", lidarId: "OBS-5", name: "PLANCHAS-FIBRA-C", l: 110, w: 110, h: 20, weight: 95, shape: "box", stackable: true, priority: 3 }
+            ];
+            
+            obstacles.forEach(obs => obs.scannedProgress = 100);
+            updateBeachInventoryUI();
+        });
+
+        window.addEventListener('resize', () => {
+            setupLidarCanvas();
+            setup3DCanvas();
+        });
+    </script>
+</body>
+</html>
